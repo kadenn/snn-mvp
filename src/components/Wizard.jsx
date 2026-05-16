@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Card, Button, Pill, SectionTitle, Slider, Toggle } from './ui.jsx'
-import { hardwareOptions } from '../data/fakeData.js'
+import { hardwareOptions, encodingOptions, decodingOptions } from '../data/fakeData.js'
 
 function Stepper({ step }) {
   const steps = ['Data & Hardware', 'Network Config', 'Train']
@@ -300,7 +300,137 @@ function ConfigStep({ config, setConfig }) {
           ⚡ Spiking inference is event-driven — power scales with spike activity, not clock rate.
         </div>
       </Card>
+
+      {/* control interface + safety */}
+      <ControlSafetyCard config={config} set={set} />
     </div>
+  )
+}
+
+function selectClass() {
+  return 'mt-2 w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-volt-500'
+}
+
+function ControlSafetyCard({ config, set }) {
+  const periodMs = 1000 / config.controlRate
+  const wcetMs = 0.34 + config.hiddenLayers * 0.26 + (config.encoding === 'temporal' ? -0.08 : 0)
+  const headroom = ((periodMs - wcetMs) / periodMs) * 100
+  const meetsRt = wcetMs < periodMs
+
+  return (
+    <Card className="p-5 lg:col-span-3">
+      <SectionTitle
+        kicker="Step 2"
+        title="Control Interface & Safety"
+        sub="How the SNN couples to the robot's real-time control loop — and its operating envelope."
+      />
+      <div className="mt-5 grid gap-6 lg:grid-cols-3">
+        {/* control interface */}
+        <div className="space-y-5">
+          <Slider
+            label="Control Loop Rate"
+            value={config.controlRate}
+            min={100}
+            max={2000}
+            step={100}
+            unit="Hz"
+            onChange={set('controlRate')}
+          />
+          <div>
+            <label className="text-sm text-slate-300">Input Encoding (sensor → spikes)</label>
+            <select
+              value={config.encoding}
+              onChange={(e) => set('encoding')(e.target.value)}
+              className={selectClass()}
+            >
+              {encodingOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} — {o.note}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-sm text-slate-300">Output Decoding (spikes → torque)</label>
+            <select
+              value={config.decoding}
+              onChange={(e) => set('decoding')(e.target.value)}
+              className={selectClass()}
+            >
+              {decodingOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} — {o.note}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* safety envelope */}
+        <div className="space-y-5">
+          <div>
+            <label className="text-sm text-slate-300">Per-Joint Torque Limit</label>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="number"
+                min={5}
+                max={200}
+                value={config.torqueLimit}
+                onChange={(e) => set('torqueLimit')(+e.target.value)}
+                className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 font-mono text-sm text-slate-100 outline-none focus:border-volt-500"
+              />
+              <span className="text-sm text-slate-500">N·m</span>
+            </div>
+          </div>
+          <div>
+            <label className="text-sm text-slate-300">Joint Angle Limit (±)</label>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                type="number"
+                min={30}
+                max={360}
+                value={config.jointLimit}
+                onChange={(e) => set('jointLimit')(+e.target.value)}
+                className="w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 font-mono text-sm text-slate-100 outline-none focus:border-volt-500"
+              />
+              <span className="text-sm text-slate-500">deg</span>
+            </div>
+          </div>
+          <div className="rounded-lg bg-amber-500/8 p-3 text-xs text-amber-200/80 ring-1 ring-amber-500/20">
+            🛡️ Outputs are hard-clamped to this envelope at the runtime layer — the SNN can
+            never command past torque/angle limits.
+          </div>
+        </div>
+
+        {/* real-time guarantee */}
+        <div className="rounded-xl border border-ink-700 bg-ink-900/50 p-4">
+          <div className="text-xs uppercase tracking-wider text-slate-500">
+            Real-Time Guarantee
+          </div>
+          <div className="mt-3 space-y-2.5 text-sm">
+            <div className="flex justify-between border-b border-ink-700/50 pb-2">
+              <span className="text-slate-400">Loop period (deadline)</span>
+              <span className="font-mono text-slate-200">{periodMs.toFixed(2)} ms</span>
+            </div>
+            <div className="flex justify-between border-b border-ink-700/50 pb-2">
+              <span className="text-slate-400">Worst-case exec. time</span>
+              <span className="font-mono text-volt-400">{wcetMs.toFixed(2)} ms</span>
+            </div>
+            <div className="flex justify-between border-b border-ink-700/50 pb-2">
+              <span className="text-slate-400">Timing headroom</span>
+              <span className="font-mono text-slate-200">{headroom.toFixed(0)} %</span>
+            </div>
+          </div>
+          <div className="mt-3">
+            {meetsRt ? (
+              <Pill tone="green">✓ deadline met · 99.9% &lt; {periodMs.toFixed(2)} ms</Pill>
+            ) : (
+              <Pill tone="amber">⚠ WCET exceeds deadline — reduce layers or rate</Pill>
+            )}
+          </div>
+        </div>
+      </div>
+    </Card>
   )
 }
 

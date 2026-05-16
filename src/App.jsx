@@ -15,6 +15,11 @@ const defaultConfig = {
   hiddenLayers: 2,
   neuronsPerLayer: 512,
   lowRank: true,
+  controlRate: 1000,
+  encoding: 'rate',
+  decoding: 'lowpass',
+  torqueLimit: 40,
+  jointLimit: 165,
 }
 
 export default function App() {

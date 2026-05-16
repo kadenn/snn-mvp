@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+} from 'recharts'
 import { Card, Button, Pill, SectionTitle } from './ui.jsx'
-import { apiSnippet, hardwareOptions } from '../data/fakeData.js'
+import { apiSnippet, hardwareOptions, generateTrajectory } from '../data/fakeData.js'
 
 const comparison = [
-  { metric: 'Task Success Rate', baseline: '91.4 %', snn: '98.2 %', better: true },
-  { metric: 'Inference Latency', baseline: '8.7 ms', snn: '1.4 ms', better: true },
-  { metric: 'Energy Draw', baseline: '180 mW', snn: '15 mW', better: true },
-  { metric: 'Model Size', baseline: '24.0 MB', snn: '3.8 MB', better: true },
-  { metric: 'Control Jitter', baseline: '4.2 ms', snn: '0.6 ms', better: true },
+  { metric: 'Task Success Rate', baseline: '91.4 %', snn: '98.2 %' },
+  { metric: 'Tracking Error (RMSE)', baseline: '3.8°', snn: '0.74°' },
+  { metric: 'Inference Latency', baseline: '8.7 ms', snn: '1.4 ms' },
+  { metric: 'Power Draw', baseline: '180 mW', snn: '15 mW' },
+  { metric: 'Energy / Inference', baseline: '41 µJ', snn: '3.6 µJ' },
+  { metric: 'Model Size', baseline: '24.0 MB', snn: '3.8 MB' },
+  { metric: 'Control Jitter', baseline: '4.2 ms', snn: '0.6 ms' },
 ]
 
 function exportModel() {
@@ -40,6 +45,11 @@ export default function Results({ config, onDone, onRetrain }) {
   const [copied, setCopied] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
   const hwName = hardwareOptions.find((h) => h.id === config.hardware)?.name
+  const traj = useMemo(() => generateTrajectory(), [])
+  const rmse = useMemo(() => {
+    const s = traj.reduce((a, p) => a + (p.actual - p.ref) ** 2, 0)
+    return Math.sqrt(s / traj.length).toFixed(2)
+  }, [traj])
 
   const copy = () => {
     navigator.clipboard?.writeText(apiSnippet)
@@ -128,8 +138,12 @@ export default function Results({ config, onDone, onRetrain }) {
               <span className="font-mono text-volt-400">3.8 MB</span>
             </div>
             <div className="flex justify-between border-b border-ink-700/50 pb-2">
-              <span className="text-slate-400">Energy / inference</span>
+              <span className="text-slate-400">Power draw</span>
               <span className="font-mono text-volt-400">15 mW</span>
+            </div>
+            <div className="flex justify-between border-b border-ink-700/50 pb-2">
+              <span className="text-slate-400">Energy / inference</span>
+              <span className="font-mono text-volt-400">3.6 µJ</span>
             </div>
           </div>
           <div className="mt-4 flex-1" />
@@ -147,6 +161,52 @@ export default function Results({ config, onDone, onRetrain }) {
           </p>
         </Card>
       </div>
+
+      {/* closed-loop tracking */}
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SectionTitle
+            kicker="Closed-Loop Validation"
+            title="Joint Tracking — Reference vs. SNN Policy"
+            sub="Held-out trajectory · joint 4 angle over a 2 s manipulation episode."
+          />
+          <div className="rounded-lg bg-ink-900/70 px-3 py-2 text-right ring-1 ring-ink-700">
+            <div className="text-[10px] uppercase tracking-wider text-slate-500">Tracking RMSE</div>
+            <div className="font-mono text-lg font-bold text-emerald-300">{rmse}°</div>
+          </div>
+        </div>
+        <div className="mt-3 h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={traj}>
+              <CartesianGrid stroke="#1e2a47" strokeDasharray="3 3" />
+              <XAxis
+                dataKey="t" stroke="#4b5b80" fontSize={11} unit=" s"
+                tick={{ fontSize: 11 }}
+              />
+              <YAxis stroke="#4b5b80" fontSize={11} unit="°" />
+              <Tooltip
+                contentStyle={{
+                  background: '#0f1626', border: '1px solid #1e2a47',
+                  borderRadius: 8, fontSize: 12,
+                }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line
+                type="monotone" dataKey="ref" name="Reference" stroke="#64748b"
+                strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false}
+              />
+              <Line
+                type="monotone" dataKey="actual" name="SNN policy" stroke="#38e8ff"
+                strokeWidth={2} dot={false} isAnimationActive={false}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="mt-2 text-xs text-slate-500">
+          Outputs hard-clamped to the configured safety envelope (±{config.jointLimit}° ·{' '}
+          {config.torqueLimit} N·m). No deadline misses across the episode.
+        </div>
+      </Card>
 
       {/* API snippet */}
       <Card className="p-5">

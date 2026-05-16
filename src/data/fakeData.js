@@ -69,6 +69,33 @@ export const bootLogs = [
   'Starting training loop.',
 ]
 
+// Closed-loop joint-tracking: reference trajectory vs. SNN policy output.
+export function generateTrajectory(points = 130) {
+  const out = []
+  for (let i = 0; i < points; i++) {
+    const t = i / (points - 1)
+    const ref = 42 * Math.sin(t * Math.PI * 3) + 24 * Math.sin(t * Math.PI * 6.5 + 1)
+    const err = (Math.random() - 0.5) * 2.6
+    out.push({
+      t: +(t * 2.0).toFixed(2),
+      ref: +ref.toFixed(2),
+      actual: +(ref + err).toFixed(2),
+    })
+  }
+  return out
+}
+
+export const encodingOptions = [
+  { id: 'rate', name: 'Rate coding', note: 'Sensor value → spike frequency' },
+  { id: 'temporal', name: 'Temporal (TTFS)', note: 'Time-to-first-spike · lowest latency' },
+  { id: 'population', name: 'Population coding', note: 'Tuning-curve ensembles · noise-robust' },
+]
+
+export const decodingOptions = [
+  { id: 'lowpass', name: 'Low-pass filter', note: 'Exp. spike-train smoothing → torque' },
+  { id: 'count', name: 'Spike count', note: 'Windowed count → linear readout' },
+]
+
 export const apiSnippet = `import neuroforge as nf
 
 # Load the compiled edge model
